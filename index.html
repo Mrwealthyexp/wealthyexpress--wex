@@ -1,1 +1,30 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WEX | Wealthy Express</title><style>body{background:#17112b;color:#fff;font:1rem system-ui;max-width:48rem;margin:3rem auto;padding:1rem}h1{color:#f9d65c}section{border:1px solid #8c70d0;padding:1rem;margin:1rem 0;border-radius:12px}</style><main><h1>Wealthy Express — WEX</h1><p>Polygon ecosystem application prototype</p><section><h2>Wallet</h2><p>Not connected. Wallet integration pending.</p></section><section><h2>Token and staking</h2><p>Contract verification and staking integration pending. No deposits or transactions are enabled.</p></section><section><h2>Marketplace</h2><p>Peer-to-peer business exchange — planned feature.</p></section></main></html>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WEX | Wealthy Express</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100b21;color:#faf7ff;font:1rem/1.55 system-ui}
+main{width:min(92%,48rem);margin:7vh auto}strong{color:#ffd458;letter-spacing:.15em}
+h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:.5em 0}
+section{background:#21183b;border:1px solid #53417c;padding:1.5rem;border-radius:20px;margin:1.5rem 0}
+h2{margin:0}p{color:#d6caed;overflow-wrap:anywhere}button{background:#ffdb62;color:#221435;padding:.8rem 1.2rem;font:inherit;font-weight:bold;border:0;border-radius:12px;cursor:pointer}
+button:disabled{opacity:.6}#balance{font-size:1.6rem;color:white}
+</style>
+<main>
+<strong>WEX / POLYGON</strong>
+<h1>Wealthy Express</h1>
+<section>
+<h2>Wallet overview</h2>
+<p>Share your public address to view your native POL balance on Polygon. This page never requests signatures or transfers.</p>
+<button id="connect">Connect wallet</button>
+<button hidden id="clear">Clear view</button>
+<div aria-live="polite"><p id="status">No wallet connected.</p><p id="balance"></p></div>
+<small>Clearing this view leaves permissions in your wallet unchanged.</small>
+</section>
+<h2>WEX token and staking</h2>
+<p>Contract verification is pending. Token balances, deposits and staking are unavailable.</p>
+<h2>Marketplace</h2><p>Peer-to-peer business exchange is in development.</p>
+</main>
+<script src="wallet.js"></script>
+</html>
