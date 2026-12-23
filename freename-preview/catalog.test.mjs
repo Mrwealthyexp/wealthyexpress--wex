@@ -8,3 +8,7 @@ for(const d of domains){assert.ok(a.includes('data-domain="'+d+'"'));assert.ok(a
 assert.ok(a.includes('noindex,nofollow'));assert.ok(a.includes('not submitted'));assert.ok(a.includes('catalog-filter'));
 for(const m of a.matchAll(/<script>([\s\S]*?)<\/script>/g)){new Function(m[1]);}
 console.log('Registry source checks passed: '+domains.length+' entries');
+
+assert.ok(a.includes('id="official-storefront" href="https://freename.com/discover/wealthyexpress"'));
+assert.ok(a.includes('not a live customer quote'));
+assert.ok(a.includes('nothing is transmitted or stored by a server'));
