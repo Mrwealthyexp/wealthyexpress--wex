@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>Freename inquiry review | Private preview</title><style>*{box-sizing:border-box}body{margin:0;background:#101827;color:#f4f4f5;font:16px system-ui;line-height:1.5}main{max-width:920px;margin:auto;padding:24px}header{border-bottom:1px solid #ffffff40;padding-bottom:16px}h1{color:#e7bd65;font-size:clamp(1.8rem,5vw,3rem);line-height:1.1}a{color:#e7bd65}button,input,select{font:inherit;max-width:100%;padding:12px;border-radius:6px;min-height:44px}button{background:#e7bd65;color:#111827;border:0;font-weight:bold;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid white;outline-offset:3px}.panel,article{border:1px solid #ffffff40;border-radius:12px;padding:18px;margin:16px 0}article{overflow-wrap:anywhere}label{display:block;font-weight:bold}select{display:block;margin-top:6px;width:100%;color:#111827;background:white}input{display:block;margin:8px 0;width:100%;color:inherit;border:1px solid #ffffff66}.actions{display:flex;gap:8px;flex-wrap:wrap}details p{white-space:pre-wrap}small{display:block}summary{cursor:pointer}#feedback{min-height:1.5em}</style></head><body><main><header><a href="/registry/">Back to registry</a><h1>Enterprise inquiry review</h1><p>Private operator prototype for Wealthy Express and Strategic Oil Supply.</p></header><section class="panel" aria-labelledby="import-heading"><h2 id="import-heading">Review local drafts</h2><p>Use synthetic test files or customer files you are authorized to handle. This page processes files in memory only; it does not submit, contact, reserve, quote, store or upload anything. Reloading or clearing removes the session contents. Keep originals securely on your device.</p><label for="files">Choose inquiry JSON files</label><input id="files" type="file" accept=".json,application/json" multiple><small>Schema v2, up to 50 files per session, 64 KB per file. Both supported registries are accepted.</small><p id="feedback" role="status"></p><div class="actions"><button id="export" type="button" disabled>Export redacted review CSV</button><button id="clear" type="button">Clear session</button></div><small>The CSV excludes company names, emails and requirements; it includes requested domains. Handle domain names as business-sensitive information.</small></section><section aria-labelledby="queue-heading"><h2 id="queue-heading">Review queue</h2><p id="count" role="status"></p><div id="results"></div></section><noscript>JavaScript is required for local validation.</noscript></main><script>
+const BRANDS=Object.freeze({wealthyexpress:'Wealthy Express Digital Registry',strategicoilsupply:'SOS Energy Domain Registry'});
+const allowed=new Set(['schemaVersion','kind','brand','tld','domains','company','email','requirements','createdAt','status','priceStatus']);
+function validateDraft(raw){
+ if(typeof raw!=='string'||raw.length>65536)throw Error('File too large or invalid.');
+ let d;try{d=JSON.parse(raw)}catch{throw Error('Invalid JSON.')}
+ if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).length!==allowed.size||Object.keys(d).some(k=>!allowed.has(k)))throw Error('Unexpected inquiry schema.');
+ if(d.schemaVersion!==2||d.kind!=='enterprise-inquiry-draft'||!Object.hasOwn(BRANDS,d.tld)||d.brand!==BRANDS[d.tld]||d.status!=='not submitted'||d.priceStatus!=='not quoted')throw Error('Unsupported inquiry type, brand or status.');
+ function field(v,l){return typeof v==='string'&&v.trim().length>0&&v.length<=l&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v);}
+ if(!field(d.company,120)||/[\r\n\t]/.test(d.company)||!field(d.email,254)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)||!field(d.requirements,2000))throw Error('Invalid contact or requirements fields.');
+ if(typeof d.createdAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(d.createdAt)||!Number.isFinite(Date.parse(d.createdAt))||new Date(d.createdAt).toISOString()!==d.createdAt)throw Error('Invalid draft timestamp.');
+ if(!Array.isArray(d.domains)||d.domains.length<1||d.domains.length>20)throw Error('Expected 1–20 requested domains.');
+ const suffix='.'+d.tld;
+ if(d.domains.some(n=>typeof n!=='string'||!n.endsWith(suffix)||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(n.slice(0,-suffix.length)))||new Set(d.domains).size!==d.domains.length)throw Error('Invalid or duplicate domain names.');
+ return {tld:d.tld,brand:d.brand,domains:d.domains.slice().sort(),company:d.company.trim(),email:d.email.trim(),requirements:d.requirements.trim(),createdAt:d.createdAt};
+}
+function duplicateKey(d){return JSON.stringify([d.tld,d.email.toLowerCase(),d.company.toLowerCase(),d.domains,d.requirements]);}
+function csvCell(v){let s=String(v);if(/^[\s\u0000-\u001f]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function summaryCsv(rows){return [['review_id','registry','domain_count','requested_domains','created_utc','review_status'],...rows.map(r=>[r.id,r.draft.tld,r.draft.domains.length,r.draft.domains.join('; '),r.draft.createdAt,r.status])].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';}
+</script><script>
+const $=id=>document.getElementById(id), rows=[], keys=new Set();let counter=0,busy=false;
+const statuses=['Needs review','Ready for manual follow-up','Hold'];
+function render(){
+ $('results').replaceChildren();$('count').textContent=rows.length+' validated draft'+(rows.length===1?'':'s')+' in this session.';
+ $('export').disabled=!rows.length||busy;$('clear').disabled=busy;$('files').disabled=busy;
+ for(const r of rows){
+  const article=document.createElement('article'), h=document.createElement('h3');h.textContent=r.id+' · .'+r.draft.tld;article.append(h);
+  const p=document.createElement('p');p.textContent=r.draft.domains.join(', ');article.append(p);
+  const time=document.createElement('p');time.textContent='Created: '+r.draft.createdAt;article.append(time);
+  const details=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Show contact details and requirements';details.append(sum);
+  for(const [label,value] of [['Company',r.draft.company],['Email',r.draft.email],['Requirements',r.draft.requirements]]){const line=document.createElement('p');line.textContent=label+': '+value;details.append(line);}
+  article.append(details);
+  const label=document.createElement('label');label.textContent='Review status';
+  const select=document.createElement('select');select.setAttribute('aria-label','Review status for '+r.id);
+  for(const status of statuses){const option=document.createElement('option');option.value=status;option.textContent=status;select.append(option);}
+  select.value=r.status;select.addEventListener('change',()=>{if(statuses.includes(select.value))r.status=select.value;});
+  label.append(select);article.append(label);$('results').append(article);
+ }
+}
+$('files').addEventListener('change',async()=>{
+ if(busy)return;busy=true;render();let accepted=0,duplicates=0,rejected=0;
+ const files=Array.from($('files').files||[]).slice(0,50);
+ try{for(const file of files){if(rows.length>=50||file.size>65536){rejected++;continue;}try{const d=validateDraft(await file.text());const key=duplicateKey(d);if(keys.has(key)){duplicates++;continue;}keys.add(key);rows.push({id:'IR-'+String(++counter).padStart(3,'0'),draft:d,status:'Needs review'});accepted++;}catch{rejected++;}}}
+ finally{$('files').value='';busy=false;render();$('feedback').textContent=accepted+' accepted, '+duplicates+' duplicate, '+rejected+' rejected'+(files.length===50?' (maximum 50 files per batch)':'')+'.';}
+});
+$('clear').addEventListener('click',()=>{rows.length=0;keys.clear();counter=0;$('feedback').textContent='Session cleared. Original files on your device are unchanged.';render();});
+$('export').addEventListener('click',()=>{if(!rows.length)return;const a=document.createElement('a'),url=URL.createObjectURL(new Blob([summaryCsv(rows)],{type:'text/csv;charset=utf-8'}));a.href=url;a.download='freename-inquiry-review-redacted.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('feedback').textContent='Redacted report downloaded. No requests sent.';});
+render();
+</script></body></html>
