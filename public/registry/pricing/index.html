@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>Freename premium rule reconciliation | Private review</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#101827;color:#f4f4f5;font:16px/1.5 system-ui}main{max-width:880px;margin:auto;padding:24px}h1{font-size:clamp(1.7rem,5vw,2.8rem);color:#e7bd65;line-height:1.1}h2{font-size:1.25rem}a{color:#e7bd65}section{border:1px solid #ffffff40;border-radius:12px;padding:20px;margin:16px 0}label{display:block;font-weight:600;margin-top:12px}input,select,button{font:inherit;min-height:44px;max-width:100%}select{display:block;width:100%;margin-top:5px;padding:9px;border-radius:6px;background:#fff;color:#172033}input[type=file]{width:100%;margin-top:8px}input[type=checkbox]{min-height:0;margin-right:8px}button{padding:10px 16px;border:0;background:#e7bd65;color:#111827;border-radius:6px;font-weight:700;cursor:pointer;margin:8px 8px 0 0}button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:3px solid white;outline-offset:3px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px}.num{font-size:1.7rem;color:#e7bd65;font-weight:bold}.metric{border:1px solid #ffffff40;border-radius:8px;padding:12px}p,li{overflow-wrap:anywhere}small{display:block;color:#e4e4e7}ul{padding-left:22px}#status{min-height:1.5em}[hidden]{display:none!important}</style></head>
+<body><main><header><a href="/registry/review/">Back to inquiry review</a><h1>Premium pricing rule reconciliation</h1><p>Private operator review · all five Freename TLDs</p></header>
+<section><h2>1. Import the official export</h2><p>The support-reported baseline is 407 rules across five TLDs. No export has been preloaded; the actual rule values and export column names are not yet verified.</p><label for="csv">Choose a Freename CSV file</label><input id="csv" type="file" accept=".csv,text/csv"><small>Maximum 5 MB. CSV is processed locally in memory only. Do not upload it to a public repository. No information is sent to Freename or stored by this page.</small><p id="status" role="status" aria-live="polite">Awaiting official CSV.</p></section>
+<section id="mapping" hidden><h2>2. Map the source columns</h2><p>Choose columns explicitly so the importer does not guess Freename's export format. Amounts must be plain USD decimals.</p><div class="grid"><div><label for="tld">TLD (required)</label><select id="tld"></select></div><div><label for="pattern">Rule / pattern (required)</label><select id="pattern"></select></div><div><label for="amount">USD amount (required)</label><select id="amount"></select></div><div><label for="currency">Currency (optional)</label><select id="currency"></select></div><div><label for="type">Rule type (optional)</label><select id="type"></select></div><div><label for="id">Rule ID (optional)</label><select id="id"></select></div></div><label><input type="checkbox" id="confirmUsd">If no currency column is present, I confirm the source export identifies these amounts as USD.</label><button id="audit">Run reconciliation</button><button id="clear">Clear imported data</button></section>
+<section id="results" hidden aria-labelledby="resultsTitle"><h2 id="resultsTitle">3. Structural reconciliation</h2><div class="grid" id="metrics"></div><p id="resultStatus" role="status"></p><h2>Validated records by TLD</h2><ul id="groups"></ul><h2>Exceptions</h2><ul id="issues"></ul><p><strong>Manual verification remains required:</strong> compare the export with the authenticated account, confirm all five intended TLD names, rule meaning, any duplicate exceptions, timestamps and prices. A structural match does not establish availability, correctness, or authorization to change prices.</p><button id="download">Download summary JSON (no rule values)</button></section>
+<noscript>JavaScript is required for local review.</noscript></main>
+<script>
+
+const EXPECTED=407, EXPECTED_TLDS=5, MAX_ROWS=10000;
+function parseCsv(input){
+  if(typeof input!=='string'||input.length>5_000_000)throw Error('CSV exceeds the 5 MB processing limit.');
+  const s=input.replace(/^\uFEFF/,'');let rows=[],row=[],field='',quoted=false,after=false;
+  const pushField=()=>{row.push(field);field='';after=false;if(row.length>100)throw Error('Too many columns.');};
+  const pushRow=()=>{pushField();if(row.some(x=>x!==''))rows.push(row);row=[];if(rows.length>MAX_ROWS+1)throw Error('Too many rows.');};
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(quoted){if(c==='"'){if(s[i+1]==='"'){field+='"';i++;}else{quoted=false;after=true;}}else field+=c;continue;}
+    if(c===','){pushField();continue;}
+    if(c==='\r'||c==='\n'){pushRow();if(c==='\r'&&s[i+1]==='\n')i++;continue;}
+    if(after)throw Error('Unexpected character after a quoted field.');
+    if(c==='"'){if(field!=='')throw Error('Unexpected quotation mark.');quoted=true;}else field+=c;
+  }
+  if(quoted)throw Error('Unclosed quoted field.');
+  if(row.length||field!==''||after)pushRow();
+  if(rows.length<2)throw Error('A header and at least one data row are required.');
+  const headers=rows.shift().map(s=>s.trim());if(headers.some(h=>!h)||new Set(headers.map(h=>h.toLowerCase())).size!==headers.length)throw Error('Headers must be nonempty and unique.');
+  if(rows.some(r=>r.length!==headers.length))throw Error('Rows do not match the header column count.');
+  return {headers,rows};
+}
+function reconcile(data,map,usdConfirmed){
+  const required=['tld','pattern','amount'];const optional=['currency','type','id'];if(!data||!Array.isArray(data.headers)||!Array.isArray(data.rows))throw Error('Load a CSV first.');
+  const keys=[...required,...optional];const selected=keys.map(k=>map[k]).filter(Number.isInteger);
+  if(required.some(k=>!Number.isInteger(map[k]))||selected.some(i=>i<0||i>=data.headers.length)||new Set(selected).size!==selected.length)throw Error('Choose distinct columns for TLD, rule/pattern and amount.');
+  if(!Number.isInteger(map.currency)&&!usdConfirmed)throw Error('Choose a currency column or explicitly confirm the export uses USD.');
+  const groups=new Map(),issues=[],seenIds=new Set(),seenKeys=new Set();let valid=0;
+  data.rows.forEach((row,i)=>{
+    const get=k=>Number.isInteger(map[k])?row[map[k]].trim():'';
+    const tld=get('tld').toLowerCase().replace(/^\./,'');const pattern=get('pattern');const type=get('type');const id=get('id');const amount=get('amount');const currency=Number.isInteger(map.currency)?get('currency').toUpperCase():'USD';
+    const errors=[];
+    if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(tld))errors.push('Invalid TLD');
+    if(!pattern||pattern.length>253||/[\u0000-\u001f\u007f]/.test(pattern))errors.push('Missing/invalid rule or pattern');
+    if(Number.isInteger(map.type)&&!type)errors.push('Missing rule type');
+    if(Number.isInteger(map.id)&&!id)errors.push('Missing rule ID');
+    if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(amount))errors.push('Invalid USD amount; use plain decimal');
+    if(currency!=='USD')errors.push('Non-USD or missing currency');
+    const key=JSON.stringify([tld,pattern.toLowerCase(),type.toLowerCase()]);
+    if(seenKeys.has(key))errors.push('Duplicate TLD / pattern / type');
+    seenKeys.add(key);
+    if(id){if(seenIds.has(id))errors.push('Duplicate rule ID');seenIds.add(id);}
+    if(errors.length){issues.push({record:i+1,errors});return;}
+    valid++;
+    groups.set(tld,(groups.get(tld)||0)+1);
+  });
+  return {expectedRules:EXPECTED,expectedTlds:EXPECTED_TLDS,records:data.rows.length,valid,invalid:data.rows.length-valid,tlds:[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([tld,validRules])=>({tld,validRules})),issues,structuralMatch:data.rows.length===EXPECTED&&valid===EXPECTED&&groups.size===EXPECTED_TLDS};
+}
+
+const el=id=>document.getElementById(id);let imported=null,result=null,loadSequence=0;const columns=['tld','pattern','amount','currency','type','id'];
+function resetResult(){result=null;el('results').hidden=true;for(const key of ['metrics','groups','issues'])el(key).replaceChildren();}
+function clearAll(){loadSequence++;imported=null;resetResult();el('csv').value='';el('mapping').hidden=true;el('confirmUsd').checked=false;for(const k of columns)el(k).replaceChildren();el('status').textContent='Awaiting official CSV.';}
+function populate(){for(const k of columns){const select=el(k);select.replaceChildren();const empty=document.createElement('option');empty.value='';empty.textContent='Select column';select.append(empty);imported.headers.forEach((h,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=h;select.append(o);});}}
+el('csv').addEventListener('change',async()=>{const seq=++loadSequence;imported=null;resetResult();el('mapping').hidden=true;el('confirmUsd').checked=false;const file=el('csv').files[0];if(!file){el('status').textContent='Awaiting official CSV.';return;}try{if(file.size>5_000_000)throw Error('File exceeds 5 MB.');const csv=await file.text();if(seq!==loadSequence)return;imported=parseCsv(csv);populate();el('mapping').hidden=false;el('status').textContent='Loaded '+imported.rows.length+' records; select column mappings.';}catch(e){if(seq===loadSequence)el('status').textContent='Import failed: '+e.message;}});
+for(const k of columns)el(k).addEventListener('change',resetResult);el('confirmUsd').addEventListener('change',resetResult);
+function add(parent,tag,content){const node=document.createElement(tag);node.textContent=content;parent.append(node);return node;}
+el('audit').addEventListener('click',()=>{resetResult();try{const map=Object.fromEntries(columns.map(k=>[k,el(k).value===''?null:Number(el(k).value)]));result=reconcile(imported,map,el('confirmUsd').checked);for(const [label,value] of [['Source records',result.records],['Valid records',result.valid],['Exceptions',result.invalid],['TLDs represented',result.tlds.length]]){const box=document.createElement('div');box.className='metric';add(box,'div',label);add(box,'strong',String(value)).className='num';el('metrics').append(box);}el('resultStatus').textContent=result.structuralMatch?'Counts structurally match 407 rules / five TLDs; manual verification required.':'Not reconciled: totals or validation do not match the baseline.';for(const item of result.tlds)add(el('groups'),'li','.'+item.tld+': '+item.validRules);if(!result.issues.length)add(el('issues'),'li','No structural row exceptions detected.');else{for(const issue of result.issues.slice(0,100))add(el('issues'),'li','Data record '+issue.record+': '+issue.errors.join('; '));if(result.issues.length>100)add(el('issues'),'li','More exceptions are included in the summary JSON.');}el('results').hidden=false;el('status').textContent='Local audit finished. No account changes made.';}catch(e){el('status').textContent='Audit blocked: '+e.message;}});
+el('clear').addEventListener('click',clearAll);
+el('download').addEventListener('click',()=>{if(!result)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='freename-premium-reconciliation-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+</script></body></html>
